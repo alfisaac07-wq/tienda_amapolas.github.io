@@ -62,6 +62,25 @@ img{display:block;max-width:100%}
 
 .hero{position:relative;width:100%;min-height:620px;margin:0;display:grid;grid-template-columns:1fr;overflow:hidden;border:0;border-radius:0;background:transparent;box-shadow:none}
 .hero::before{display:none}
+.holiday-decor{display:none;position:absolute;top:50%;z-index:1;width:clamp(160px,17vw,230px);transform:translateY(-50%);pointer-events:none;opacity:.92}
+.holiday-decor svg{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 10px 12px rgba(30,45,42,.08))}
+.holiday-decor-tree{left:max(24px,calc((100vw - 1320px)/2))}
+.holiday-decor-ornaments{right:max(24px,calc((100vw - 1320px)/2))}
+.holiday-sparkles{display:none;position:absolute;inset:0;z-index:2;pointer-events:none}
+.holiday-sparkle{position:absolute;line-height:1;text-shadow:0 5px 12px rgba(30,45,42,.12)}
+.sparkle-top-left{top:12%;left:10%;color:#d39a28;font-size:30px}
+.sparkle-top-right{top:13%;right:10%;color:#b8341b;font-size:25px}
+.sparkle-left-mid{top:52%;left:23%;color:#315d43;font-size:20px}
+.sparkle-right-mid{top:51%;right:23%;color:#d39a28;font-size:22px}
+.sparkle-bottom-left{bottom:11%;left:21%;color:#b8341b;font-size:22px}
+.sparkle-bottom-right{right:9%;bottom:11%;color:#315d43;font-size:27px}
+.holiday-garland{display:none;position:absolute;left:0;z-index:1;width:100%;height:72px;pointer-events:none;opacity:.78}
+.holiday-garland svg{display:block;width:100%;height:100%}
+.holiday-garland-top{top:0}
+.holiday-garland-bottom{bottom:0;transform:scaleY(-1)}
+@media(min-width:901px){
+  .holiday-decor,.holiday-sparkles,.holiday-garland{display:block}
+}
 .hero-copy{position:relative;z-index:3;width:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:clamp(64px,8vw,112px);text-align:center;color:var(--ink);background:transparent}
 .eyebrow,.section-kicker{display:block;font-size:10px;line-height:1.4;font-weight:800;letter-spacing:.18em;text-transform:uppercase}
 .hero-eyebrow{color:var(--accent)}
