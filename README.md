@@ -13,7 +13,7 @@ Sitio web adaptable a celular para Tienda Las Amapolas, La Guácima, Alajuela. U
 - **Historia y reseñas:** la sección de historia usa la foto de fachada compartida por la tienda. Las reseñas y fotos de perfil mostradas en `index.html` fueron proporcionadas por la tienda.
 - **Marca y estilos:** el logo compartido por la tienda está en `assets/logo-amapolas.jpg`. Los colores y estilos están centralizados en las variables de `styles.css`.
 
-El inicio de sesión de clientes y los perfiles siguen siendo una demostración local y se guardan en el navegador. El panel usa una sesión del backend. `/gestion` no es una medida de seguridad por sí sola: las operaciones de guardar, publicar y eliminar también se protegen y verifican en el servidor.
+Los clientes pueden consultar el catálogo sin iniciar sesión. El panel administrativo usa una sesión del backend. `/gestion` no es una medida de seguridad por sí sola: las operaciones de guardar, publicar y eliminar también se protegen y verifican en el servidor.
 
 ### Seguridad del panel
 
@@ -21,6 +21,10 @@ El inicio de sesión de clientes y los perfiles siguen siendo una demostración 
 - El servidor exige `ADMIN_PASSWORD` y sincroniza con ella la contraseña administrativa al iniciar; así la contraseña inicial conocida deja de funcionar. Para cambiarla, actualizá la variable y reiniciá el servidor. La contraseña no se imprime ni se guarda en el código.
 - El inicio de sesión limita los intentos fallidos; la sesión cambia de identificador al autenticarse, vence a las dos horas y usa cookies `HttpOnly` y `SameSite`. Las operaciones administrativas solo aceptan solicitudes del mismo origen.
 - En producción configurá `NODE_ENV=production`, `SESSION_SECRET`, `ADMIN_PASSWORD` y HTTPS. En caso de usar un proxy HTTPS delante del servidor, configurá además `TRUST_PROXY=true`. No expongas el panel por HTTP público.
+- El servidor Express agrega CSP, protección contra iframe, `nosniff`, política de referencia y restricciones de funciones del navegador. Las páginas HTML también incluyen CSP y política de referencia para alojamientos estáticos.
+- GitHub Pages no permite configurar encabezados HTTP personalizados: sus páginas no pueden recibir desde este repositorio `X-Frame-Options`, `X-Content-Type-Options`, `Permissions-Policy`, COOP ni CORP. Para obtener esas protecciones en producción, serví el sitio desde Express o configurá los encabezados en un proxy/CDN compatible. La CSP meta ofrece defensa adicional en GitHub Pages, pero no sustituye los encabezados HTTP (en particular `frame-ancestors`).
+- `security.txt` está incluido en la raíz y en `/.well-known/`. Si GitHub Pages publica este repositorio bajo una ruta de proyecto (`/<repositorio>/`), esos archivos no se sirven en la raíz del dominio como exige el estándar; para eso se necesita un dominio propio o un sitio Pages publicado en la raíz del dominio.
+- DNSSEC y DMARC se configuran en la zona DNS del dominio bajo control del proveedor. No se pueden agregar para `github.io` desde este repositorio; para resolver esos avisos se requiere un dominio propio y acceso a su DNS.
 - Conservá copias de seguridad de `data/amapolas.db`: la autenticación reduce el riesgo de acceso, pero no sustituye los respaldos.
 
 ## Probar y publicar

@@ -220,9 +220,13 @@ async function ensureDatabase() {
 app.set("trust proxy", process.env.TRUST_PROXY === "true" ? 1 : false);
 app.use((req, res, next) => {
   res.set({
+    "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'sha256-DJuSVMpU72iC4FkYnLuZ2t5ZP+To+GUU8uKGnsHShz4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://formsubmit.co; frame-src https://maps.google.com; form-action 'self' https://formsubmit.co; upgrade-insecure-requests",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
-    "Referrer-Policy": "strict-origin-when-cross-origin"
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), geolocation=(), microphone=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin"
   });
   if (!/\.(?:css|js|jpg|jpeg|png|svg|webp|avif)$/i.test(req.path)) {
     res.set("Cache-Control", "no-store");
