@@ -1,6 +1,8 @@
 (() => {
   "use strict";
 
+  document.documentElement.classList.add("js");
+
   const config = window.AMAPOLAS_CONFIG;
   const productStorageKey = "amapolas-storefront-products-v1";
   const categoriesStorageKey = "amapolas-storefront-categories-v1";
@@ -8,6 +10,7 @@
   const accountsStorageKey = "amapolas-demo-accounts-v1";
   const sessionStorageKey = "amapolas-demo-session-v1";
   let publishedCatalogVersion = null;
+  let openStatusInterval = null;
 
   function saveCatalogToStorage() {
     try {
@@ -73,6 +76,7 @@
       window.AMAPOLAS_PRODUCTS = products;
       window.AMAPOLAS_CATEGORIES = categories;
       saveCatalogToStorage();
+      window.dispatchEvent(new Event("amapolas-products-updated"));
     } catch (error) {
       console.warn("No se pudo sincronizar con el catálogo del servidor.", error);
     }
@@ -82,6 +86,7 @@
     syncCatalogFromStorage();
     if (typeof setupHome === "function") setupHome();
     if (typeof setupCatalog === "function") setupCatalog();
+    setupReveal();
     updateCartCount();
     renderCart();
   });
@@ -91,6 +96,7 @@
       syncCatalogFromStorage();
       if (typeof setupHome === "function") setupHome();
       if (typeof setupCatalog === "function") setupCatalog();
+      setupReveal();
       updateCartCount();
       renderCart();
     }
@@ -445,7 +451,7 @@
     const availabilityLabels = { available: "Disponible", few: "Pocas unidades", "sold-out": "Agotado" };
     const unavailable = product.availability === "sold-out";
     const imageMarkup = product.image
-      ? `<img class="product-image" src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy">`
+      ? `<img class="product-image" src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy" decoding="async">`
       : `<div class="image-placeholder" aria-hidden="true"></div>`;
     return `<article class="product-card">
       <div class="product-image-wrap">
@@ -487,11 +493,12 @@
     };
     const grid = document.getElementById("category-grid");
     if (grid) {
-      grid.innerHTML = categories.map((category) => {
+      grid.innerHTML = categories.map((category, index) => {
         const photo = categoryImages[category];
         return `<a class="category-card" href="productos.html?categoria=${encodeURIComponent(category)}">
-          <img src="https://images.unsplash.com/${photo}?auto=format&fit=crop&w=700&q=78" alt="${escapeHtml(categoryAlt[category])}" loading="lazy">
-          <span>${escapeHtml(category)}</span>
+          <img src="https://images.unsplash.com/${photo}?auto=format&fit=crop&w=700&q=78" alt="${escapeHtml(categoryAlt[category])}" loading="lazy" decoding="async">
+          <span class="category-number">${String(index + 1).padStart(2, "0")}</span>
+          <span class="category-name">${escapeHtml(category)}</span>
         </a>`;
       }).join("");
     }
@@ -511,18 +518,78 @@
       const status = document.getElementById("open-status");
       if (status) {
         status.classList.toggle("is-open", Boolean(isOpen));
-        status.innerHTML = `<span class="status-dot"></span><span>${isOpen ? "Abierto ahora" : "Cerrado"} · hora de Costa Rica</span>`;
+        const translate = window.amapolasTranslate || ((text) => text);
+        status.innerHTML = `<span class="status-dot"></span><span>${translate(isOpen ? "Abierto ahora" : "Cerrado")} · ${translate("hora de Costa Rica")}</span>`;
       }
       return today;
     };
     const today = updateOpenStatus();
-    window.setInterval(updateOpenStatus, 60_000);
+    if (openStatusInterval) window.clearInterval(openStatusInterval);
+    openStatusInterval = window.setInterval(updateOpenStatus, 60_000);
     const todayIndex = config.hours.findIndex((item) => item.day === today);
     const orderedHours = todayIndex < 0 ? config.hours : [...config.hours.slice(todayIndex), ...config.hours.slice(0, todayIndex)];
     const hoursTable = document.getElementById("hours-table");
     if (hoursTable) {
       hoursTable.innerHTML = orderedHours.map((item) => `<div class="hours-row${item.day === today ? " today" : ""}"><span>${escapeHtml(item.day)}</span><span>${escapeHtml(formatHour(item.open))}–${escapeHtml(formatHour(item.close))}</span></div>`).join("");
     }
+  }
+
+  let revealObserver;
+  const revealElements = new WeakSet();
+
+  function setupReveal() {
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const targets = document.querySelectorAll(
+      ".hero-copy, .hero-media, .trust-strip > div, .intro-text, .section-heading, " +
+      ".category-card, .featured-grid .product-card, .story-image, .story-copy, " +
+      ".reviews-score, .review-quotes blockquote, .visit-details, .map-frame, " +
+      ".page-heading > *, .catalog-toolbar, .catalog-grid .product-card, " +
+      ".contact-layout > *"
+    );
+
+    if (reducedMotion) {
+      targets.forEach((element) => {
+        element.classList.remove("reveal-ready", "reveal-active");
+      });
+      return;
+    }
+
+    if (!("IntersectionObserver" in window)) {
+      targets.forEach((element) => {
+        element.classList.remove("reveal-ready", "reveal-active");
+      });
+      return;
+    }
+
+    if (!revealObserver) {
+      revealObserver = new IntersectionObserver((entries, observer) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add("reveal-active");
+          entry.target.classList.remove("reveal-ready");
+          observer.unobserve(entry.target);
+        });
+      }, { threshold: .01, rootMargin: "0px 0px 22% 0px" });
+    }
+
+    targets.forEach((element, index) => {
+      if (revealElements.has(element)) return;
+      revealElements.add(element);
+      element.classList.add("reveal");
+      element.classList.add("reveal-ready");
+      if (element.matches(".hero-copy")) element.classList.add("reveal-hero");
+      else if (element.matches(".hero-media, .story-image, .map-frame")) element.classList.add("reveal-image");
+      else if (element.matches(".category-card, .product-card, .review-quotes blockquote, .trust-strip > div")) {
+        element.classList.add("reveal-card");
+        const siblingIndex = element.parentElement
+          ? Array.from(element.parentElement.children).indexOf(element)
+          : index;
+        element.style.setProperty("--reveal-delay", `${Math.max(0, siblingIndex % 4) * 85}ms`);
+      } else {
+        element.classList.add("reveal-copy");
+      }
+      revealObserver.observe(element);
+    });
   }
 
   function timeToMinutes(value) {
@@ -600,7 +667,7 @@
     container.innerHTML = cart.map((item) => {
       const product = products.find((entry) => entry.id === item.id);
       const productImage = product.image
-        ? `<img src="${product.image}" alt="${escapeHtml(product.name)}" class="cart-item-image" loading="lazy">`
+        ? `<img src="${product.image}" alt="${escapeHtml(product.name)}" class="cart-item-image" loading="lazy" decoding="async">`
         : `<div class="cart-image-placeholder" role="img" aria-label="Espacio para la foto de ${escapeHtml(product.name)}"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4.5" y="5.5" width="23" height="21" rx="1"/><circle cx="12" cy="12" r="2.5"/><path d="m6 24 7-7 4 4 3-3 6 6"/></svg></div>`;
       return `<article class="cart-row">
         ${productImage}
@@ -662,9 +729,147 @@
     });
   }
 
+  function setupLanguage() {
+    const languageStorageKey = "amapolas-language";
+    const translations = {
+      en: {
+        "Inicio": "Home", "Productos": "Products", "Nuestra historia": "Our story",
+        "Contacto": "Contact", "Iniciar sesión": "Sign in", "Mi perfil": "My profile",
+        "Abrir menú": "Open menu", "Cerrar menú": "Close menu",
+        "La Guácima · Desde 1987": "La Guácima · Since 1987",
+        "La Guácima · desde 1987": "La Guácima · since 1987",
+        "Todo lo que": "Everything that", "hace hogar,": "makes a home,", "junto a vos.": "closer to you.",
+        "Ropa, regalos, útiles y detalles para la vida diaria. Una tienda de familia que creció con La Guácima.": "Clothing, gifts, school supplies and details for everyday life. A family store that grew with La Guácima.",
+        "Explorar productos": "Explore products", "Cómo llegar": "Get directions",
+        "Selección de la tienda": "Store selection", "Para toda la familia": "For the whole family",
+        "Desde 1987": "Since 1987", "Una tienda de familia": "A family store",
+        "Un poco de todo": "A little bit of everything", "Ropa, hogar, regalos y útiles": "Clothing, home goods, gifts and school supplies",
+        "Trato cercano": "Friendly service", "Consultanos por teléfono o WhatsApp": "Contact us by phone or WhatsApp",
+        "De aquí, de toda la vida": "Local, as always",
+        "Un lugar para encontrar": "A place to find", "un poquito de todo.": "a little bit of everything.",
+        "Somos una tienda familiar de La Guácima. Desde hace más de 30 años compartimos con la comunidad ropa, regalos, para toda la familia.": "We are a family store in La Guácima. For more than 30 years, we have shared clothing and gifts for the whole family with our community.",
+        "Pasá a ver lo que tenemos": "Come see what we have",
+        "Para cada día y cada ocasión": "For every day and every occasion",
+        "Buscá por categoría": "Browse by category", "Ver todo el catálogo": "View the full catalog",
+        "Una probadita de la tienda": "A little taste of the store", "Productos destacados": "Featured products",
+        "Conocé el catálogo": "Explore the catalog", "Una historia que sigue": "A story that continues",
+        "Desde una bodega": "Starting in an adobe", "de adobe, en 1987.": "warehouse in 1987.",
+        "Así comenzó Tienda Las Amapolas: en una bodega de adobe y con las puertas abiertas para la gente de La Guácima. Con los años hemos crecido junto a la comunidad, sin perder el trato cercano y familiar que nos acompaña desde el principio.": "Tienda Las Amapolas began in an adobe warehouse with its doors open to the people of La Guácima. Over the years, we have grown with the community without losing the close, familiar service that has accompanied us from the beginning.",
+        "Gracias por hacernos parte de tantas historias. Aquí te esperamos.": "Thank you for making us part of so many stories. We look forward to seeing you.",
+        "Lo que dice la gente": "What people say", "Una buena vecindad": "A good neighborhood",
+        "se construye juntos.": "is built together.", "Ver reseñas en Google Maps": "View reviews on Google Maps",
+        "de 5 · más de 200 reseñas": "out of 5 · more than 200 reviews",
+        "“Me encanta entrar a un negocio y poder encontrar todo lo que necesito y éste es el caso ; muy buena atención , buenos precios.”": "“I love walking into a business and finding everything I need, and that is exactly the case; very good service and fair prices.”",
+        "“Hay mucha variedad y todo bonito. Encontré lindos zapatos y ropa de niño. La atención muy buena. Recomendada , Tienda y bazar Amapolas .”": "“There is lots of variety and everything is lovely. I found beautiful shoes and children's clothing. The service was excellent. Highly recommended, Tienda y bazar Amapolas.”",
+        "“Bien surtido, super amables, los mejores empaques de regalo, todo de librería, ropa, calzado, regalos, recomendado si vives en esta zona”": "“Well stocked, very friendly, the best gift wrapping, everything from school supplies and clothing to shoes and gifts. Recommended if you live in this area.”",
+        "Ven a saludarnos": "Come say hello", "Te esperamos": "We are waiting",
+        "en La Guácima.": "for you in La Guácima.", "Hablar por WhatsApp": "Chat on WhatsApp",
+        "Consultando horario…": "Checking opening hours…", "Abierto ahora": "Open now", "Cerrado": "Closed",
+        "hora de Costa Rica": "Costa Rica time", "Una tienda de familia, aquí cerquita.": "A family store, right nearby.",
+        "Contacto": "Contact", "Encontranos": "Find us", "Horario": "Hours", "Fundada en 1987": "Founded in 1987",
+        "Seguinos": "Follow us", "Damas": "Women", "Caballeros": "Men", "Infantil": "Kids",
+        "Bebés": "Babies", "Juguetería": "Toys", "Librería y útiles escolares": "Books and school supplies",
+        "Hogar": "Home", "Navidad y regalos": "Christmas and gifts",
+        "Un poco de todo,": "A little bit of everything,", "para todos.": "for everyone.",
+        "Tienda Las Amapolas · La Guácima": "Tienda Las Amapolas · La Guácima",
+        "Explorá el catálogo y consultá directamente con la tienda sobre disponibilidad.": "Browse the catalog and contact the store directly to check availability.",
+        "¿Qué andás buscando?": "What are you looking for?", "Todas las categorías": "All categories",
+        "Ordenar: destacados": "Sort: featured", "Nombre: A–Z": "Name: A–Z",
+        "Precio: menor a mayor": "Price: low to high", "Precio: mayor a menor": "Price: high to low",
+        "Limpiar filtros": "Clear filters", "Estamos para ayudarte.": "We are here to help.",
+        "No encontramos productos con esos filtros. Probá con otra búsqueda.": "We did not find products with those filters. Try another search.",
+        "Escribinos o llamanos si tenés alguna consulta. Nos alegra saber de vos.": "Write or call us if you have any questions. We would love to hear from you.",
+        "Hablemos": "Let’s talk", "¿En qué podemos ayudarte?": "How can we help?",
+        "Estamos en La Guácima, Alajuela. Elegí la forma que te quede más cómoda para contactarnos.": "We are in La Guácima, Alajuela. Choose the way that works best for you.",
+        "Llamar · 2438-0034": "Call · 2438-0034", "Enviar correo": "Send email",
+        "Escribir por WhatsApp": "Chat on WhatsApp", "Nombre": "Name", "Correo electrónico": "Email",
+        "Teléfono (opcional)": "Phone (optional)", "Mensaje": "Message", "Enviar mensaje": "Send message",
+        "Domingo": "Sunday", "Lunes": "Monday", "Martes": "Tuesday", "Miércoles": "Wednesday",
+        "Jueves": "Thursday", "Viernes": "Friday", "Sábado": "Saturday",
+        "Ir al contenido principal": "Skip to main content", "Escribinos": "Write to us",
+        "Acceso de administrador": "Administrator access", "Panel administrativo": "Admin panel",
+        "Administrar catálogo": "Manage catalog", "Agregar producto": "Add product",
+        "Guardar": "Save", "Publicar": "Publish", "Cerrar sesión": "Sign out",
+        "Nueva publicación": "New publication", "Usuario": "Username", "Contraseña": "Password",
+        "Categoría": "Category", "Precio": "Price", "Existencias": "Stock",
+        "Disponibilidad": "Availability", "Disponible": "Available", "Pocas unidades": "Few in stock",
+        "Agotado": "Sold out", "Destacado": "Featured", "Foto": "Photo", "Eliminar": "Delete",
+        "Cancelar": "Cancel", "Editar": "Edit",
+        "Productos | Tienda Las Amapolas": "Products | Tienda Las Amapolas",
+        "Contacto | Tienda Las Amapolas": "Contact | Tienda Las Amapolas",
+        "Panel administrativo | Tienda Las Amapolas": "Admin panel | Tienda Las Amapolas"
+      }
+    };
+    const originalText = new WeakMap();
+    const originalPlaceholders = new WeakMap();
+    const originalTitle = document.title;
+
+    function applyLanguage(language) {
+      document.documentElement.lang = language === "en" ? "en" : "es-CR";
+      document.querySelectorAll("[data-language]").forEach((button) => {
+        const active = button.dataset.language === language;
+        button.classList.toggle("is-active", active);
+        button.setAttribute("aria-pressed", String(active));
+      });
+
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const textNodes = [];
+      while (walker.nextNode()) textNodes.push(walker.currentNode);
+      textNodes.forEach((node) => {
+        if (!originalText.has(node)) originalText.set(node, node.nodeValue);
+        const original = originalText.get(node);
+        const value = original.trim();
+        let translated = language === "en" ? translations.en[value] : null;
+        if (!translated && language === "en" && node.parentElement?.id === "result-count") {
+          const count = Number(value.match(/\d+/)?.[0]);
+          if (Number.isFinite(count)) translated = `${count} ${count === 1 ? "product" : "products"}`;
+        }
+        node.nodeValue = translated ? original.replace(value, translated) : original;
+      });
+
+      document.querySelectorAll("input[placeholder], textarea[placeholder]").forEach((field) => {
+        if (!originalPlaceholders.has(field)) originalPlaceholders.set(field, field.placeholder);
+        const original = originalPlaceholders.get(field);
+        const translated = language === "en" ? translations.en[original] : null;
+        field.placeholder = translated || original;
+      });
+      const status = document.getElementById("open-status");
+      if (status) {
+        const open = status.classList.contains("is-open");
+        const translate = (text) => language === "en" ? (translations.en[text] || text) : text;
+        status.innerHTML = `<span class="status-dot"></span><span>${translate(open ? "Abierto ahora" : "Cerrado")} · ${translate("hora de Costa Rica")}</span>`;
+      }
+      document.title = language === "en" ? (translations.en[originalTitle] || originalTitle) : originalTitle;
+    }
+
+    let language = "es";
+    try {
+      language = localStorage.getItem(languageStorageKey) === "en" ? "en" : "es";
+    } catch (error) {
+      console.warn("No se pudo leer el idioma guardado.", error);
+    }
+    applyLanguage(language);
+    window.amapolasTranslate = (text) => language === "en" ? (translations.en[text] || text) : text;
+
+    document.querySelectorAll("[data-language]").forEach((button) => {
+      button.addEventListener("click", () => {
+        language = button.dataset.language === "en" ? "en" : "es";
+        try {
+          localStorage.setItem(languageStorageKey, language);
+        } catch (error) {
+          console.warn("No se pudo guardar el idioma.", error);
+        }
+        applyLanguage(language);
+        window.amapolasTranslate = (text) => language === "en" ? (translations.en[text] || text) : text;
+      });
+    });
+  }
+
   function setupCommon() {
     document.querySelectorAll("[data-phone]").forEach((element) => {
-      element.textContent = config.phoneDisplay;
+      element.textContent = element.textContent.includes("Llamar")
+        ? `Llamar · ${config.phoneDisplay}`
+        : config.phoneDisplay;
       element.href = `tel:${config.phoneTel}`;
     });
     document.querySelectorAll("[data-email]").forEach((element) => {
@@ -702,21 +907,15 @@
     const year = document.getElementById("current-year");
     if (year) year.textContent = String(new Date().getFullYear());
 
-    const menuButton = document.querySelector(".menu-toggle");
     const nav = document.querySelector(".main-nav");
-    if (menuButton && nav) {
-      menuButton.addEventListener("click", () => {
-        const expanded = menuButton.getAttribute("aria-expanded") === "true";
-        menuButton.setAttribute("aria-expanded", String(!expanded));
-        menuButton.setAttribute("aria-label", expanded ? "Abrir menú" : "Cerrar menú");
-        nav.classList.toggle("is-open", !expanded);
-      });
+    if (nav) {
       nav.addEventListener("click", (event) => {
-        if (event.target instanceof HTMLAnchorElement) {
-          menuButton.setAttribute("aria-expanded", "false");
-          menuButton.setAttribute("aria-label", "Abrir menú");
-          nav.classList.remove("is-open");
-        }
+        const link = event.target.closest("a");
+        if (!link) return;
+        event.preventDefault();
+        nav.querySelectorAll("a").forEach((item) => item.removeAttribute("aria-current"));
+        link.setAttribute("aria-current", "page");
+        window.location.assign(link.href);
       });
     }
 
@@ -763,15 +962,19 @@
   }
 
   async function initializeStorefront() {
-    await refreshCatalogFromApi();
+    refreshCatalogFromApi().catch((error) => {
+      console.warn("No se pudo sincronizar con el catálogo del servidor.", error);
+    });
     setupCommon();
     setupAccountDialog();
     updateCartCount();
     addStructuredData();
     if (typeof setupHome === "function") setupHome();
     if (typeof setupCatalog === "function") setupCatalog();
+    setupReveal();
     renderCart();
     setupContactForm();
+    setupLanguage();
     if (document.body.dataset.page !== "admin") {
       try {
         const response = await fetch("/api/admin/publish-status", { cache: "no-store" });
@@ -791,7 +994,7 @@
           } catch (error) {
             console.warn("No se pudo comprobar si la tienda publicó cambios.", error);
           }
-        }, 5000);
+        }, 15000);
       } catch (error) {
         console.warn("No se pudo consultar la versión publicada del catálogo.", error);
       }

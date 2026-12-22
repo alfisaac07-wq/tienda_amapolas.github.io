@@ -222,9 +222,11 @@ app.use((req, res, next) => {
   res.set({
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
-    "Referrer-Policy": "strict-origin-when-cross-origin",
-    "Cache-Control": "no-store"
+    "Referrer-Policy": "strict-origin-when-cross-origin"
   });
+  if (!/\.(?:css|js|jpg|jpeg|png|svg|webp|avif)$/i.test(req.path)) {
+    res.set("Cache-Control", "no-store");
+  }
   next();
 });
 app.use(express.json({ limit: "10mb" }));
@@ -474,7 +476,15 @@ for (const page of staticPages) {
   });
 }
 
-app.use(express.static(rootDir, { index: false }));
+app.use(express.static(rootDir, {
+  index: false,
+  maxAge: "1d",
+  setHeaders: (res, filePath) => {
+    if (/\.(?:css|js|jpg|jpeg|png|svg|webp|avif)$/i.test(filePath)) {
+      res.set("Cache-Control", "public, max-age=86400");
+    }
+  }
+}));
 
 app.use((req, res) => {
   res.status(404).sendFile(path.join(rootDir, "index.html"));
